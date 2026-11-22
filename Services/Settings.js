@@ -1,5 +1,5 @@
 /** Init MoonCE Settings */
-const DECK_SLOT_COUNT = 20;
+const DECK_SLOT_COUNT = 40;
 
 export const DecksMode = {
     BC: "BC",
@@ -47,6 +47,18 @@ export function InitSettings() {
         moonCe.Decks = { Deck: [], DeckName: [] };
         InitMoonDefaultDecks();
         syncNeeded = true;
+    }
+
+    const deckNames = moonCe.Decks.DeckName;
+
+    // Increases the number of slots for existing players, without changing their saved names and decks.
+    if (deckNames.length < DECK_SLOT_COUNT) {
+        for (let i = 0; i < DECK_SLOT_COUNT; i++) {
+            if (deckNames[i] == null) {
+                deckNames[i] = `Moon Deck #${i + 1}`;
+                syncNeeded = true;
+            }
+        }
     }
 
     if (syncNeeded)

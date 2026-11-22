@@ -1,3 +1,9 @@
+Update 1.2.29
+1. The number of addon deck slots has been increased from 20 to 40.
+
+Update 1.2.28
+1. Fix compatibility with BC R134
+
 Update 1.2.27
 1. Fix compatibility with BC R133
 2. Added a button to switch between the selected-cards list and single-card view directly in the deck editor.
