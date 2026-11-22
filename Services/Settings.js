@@ -65,7 +65,7 @@ export function InitSettings() {
         ServerPlayerExtensionSettingsSync("MoonCE");
 }
 
-/** Fills MoonCE.Decks with 20 empty decks and default names if missing */
+/** Fills MoonCE.Decks with DECK_SLOT_COUNT empty decks and default names if missing */
 function InitMoonDefaultDecks() {
     for (let i = 0; i < DECK_SLOT_COUNT; i++)
         if (!Player.ExtensionSettings.MoonCE.Decks.DeckName[i])
