@@ -1,3 +1,6 @@
+Update 1.2.30
+1. Fix link in command /mods remote
+
 Update 1.2.29
 1. The number of addon deck slots has been increased from 20 to 40.
 
