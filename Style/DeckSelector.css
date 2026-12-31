@@ -1,0 +1,30 @@
+/* Sizes in cqw, like the game's own Club Card popups (1cqw = 1% of the game screen) */
+.moon-deck-selector {
+	width: 30.2cqw;
+	padding: 0.5cqw;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 1cqw;
+}
+
+.moon-deck-selector-modes {
+	display: flex;
+	gap: 1cqw;
+}
+
+.moon-deck-selector-modes > button {
+	width: 4cqw;
+	height: 4cqw;
+}
+
+.moon-deck-selector > select {
+	width: 100%;
+	height: 3cqw;
+	font-size: 1em;
+}
+
+.moon-deck-selector > button {
+	width: 12cqw;
+	height: 3.8cqw;
+}

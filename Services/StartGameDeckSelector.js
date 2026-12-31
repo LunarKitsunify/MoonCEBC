@@ -6,6 +6,17 @@ let decks = null;
 let SwitchDeckStorageModeIcon = null;
 let SwitchDefaultDecksModeIcon = null;
 let ViewEditIcon = null;
+
+/** Element IDs of the DOM deck selector */
+const DeckSelectorIDs = Object.freeze({
+	decks: "MoonDeckSelectorDecks",
+	defaultDecks: "MoonDeckSelectorDefaultDecks",
+	source: "MoonDeckSelectorSource",
+});
+
+/** The picked deck's key in the game's list of default decks, only there while a match starts */
+const PickedDeckKey = "MoonCE";
+
 /**
  * @type {{
  *   UpdateOptions: (newOptions: string[]) => void,    // Replace the list of options
@@ -134,79 +145,86 @@ export function DeckSelectorClick(onInfoClick) {
 }
 
 /**
- * Updated the standard ClubCardLoadDeckNumber function so that it can load decks from the addon.
+ * Replaces the content of the game's deck popup with the addon's deck selector.
+ * Only for game versions that build their popups from DOM elements.
+ *
+ * @param {(deckIndex: number) => void} onInfoClick - Opens the addon window with the picked deck.
+ * @returns {void}
  */
-export function MoonClubCardLoadDeck() {
-	const DeckNum = DropDownRef.GetIndex();
-	const deckSources = Common.GetDecksList();
-	let Deck = [];
-	if (deckSources.length > DeckNum && deckSources[DeckNum]?.length >= ClubCardBuilderMinDeckSize && deckSources[DeckNum]?.length <= ClubCardBuilderMaxDeckSize) {
+export function DeckSelectorCreate(onInfoClick) {
+	const popup = document.getElementById(ClubCardIDs.popup);
+	if (!popup) return;
+
+	popup.replaceChildren(ElementCreate({
+		tag: "div",
+		classList: ["club-card-popup-box", "moon-deck-selector"],
+		children: [
+			{ tag: "h2", children: ["Choose a deck"] },
+			{
+				tag: "div",
+				classList: ["moon-deck-selector-modes"],
+				children: [
+					ElementButton.Create(null, () => onInfoClick(selectedDeckIndex), { image: Common.ViewEditIcon, tooltip: "Check current deck" }),
+					ElementButton.Create(DeckSelectorIDs.defaultDecks, () => SwitchDeckStorageMode(DecksMode.Default), { image: Common.MoonDefaultOffIcon, tooltip: "Default deck switcher" }),
+					ElementButton.Create(DeckSelectorIDs.source, () => SwitchDeckStorageMode(), { image: Common.MoonDeckIcon, tooltip: "Switch deck storage mode : BC or Addon" }),
+				],
+			},
+			ElementDropdown.Create(DeckSelectorIDs.decks, [], function () { selectedDeckIndex = this.selectedIndex; }, null, { select: { attributes: { "aria-label": "Choose a deck" } } }),
+			ElementButton.Create(null, () => ClubCardLoadDeckNumber(selectedDeckIndex), { label: "Start" }),
+		],
+	}));
+	DeckSelectorUpdate();
+}
+
+/**
+ * Shows the current deck names and deck storage mode in the DOM deck selector. Does nothing while it isn't open.
+ *
+ * @returns {void}
+ */
+export function DeckSelectorUpdate() {
+	const select = document.getElementById(DeckSelectorIDs.decks);
+	if (!select) return;
+
+	const settings = Player.ExtensionSettings.MoonCE.Settings;
+	const deckNames = Common.GetDeckNamesList();
+	if (selectedDeckIndex >= deckNames.length) selectedDeckIndex = 0;
+	select.replaceChildren(...deckNames.map(name => new Option(name ?? "")));
+	select.selectedIndex = selectedDeckIndex;
+
+	const defaultDecksIcon = settings.DecksMode == DecksMode.Default ? Common.MoonDefaultOnIcon : Common.MoonDefaultOffIcon;
+	const sourceIcon = settings.UseAddonDecks ? Common.MoonDeckIcon : "Icons/Logo.png";
+	ElementButton.SetImage(DeckSelectorIDs.defaultDecks, defaultDecksIcon);
+	ElementButton.SetImage(DeckSelectorIDs.source, sourceIcon);
+}
+
+/**
+ * Starts the game with a deck of the current deck storage mode.
+ * The deck is handed over as a default deck, so the game's own function deals the cards and starts the match.
+ *
+ * @param {number} deckIndex - The index of the picked deck.
+ * @param {(args: [DeckNum: number]) => void} next - The game's ClubCardLoadDeckNumber.
+ * @returns {void}
+ */
+export function MoonClubCardLoadDeck(deckIndex, next) {
+	const encodedDeck = Common.GetDecksList()[deckIndex] ?? "";
+	let deck = ClubCardBuilderDefaultDeck;
+	if (encodedDeck.length >= ClubCardBuilderMinDeckSize && encodedDeck.length <= ClubCardBuilderMaxDeckSize) {
 		ClubCardMessageAdd(ClubCardMessageType.SYSTEM, "UsingDeck");
-		for (let i = 0; i < deckSources[DeckNum]?.length; i++)
-			Deck.push(deckSources[DeckNum].charCodeAt(i));
+		deck = encodedDeck.split("").map(char => char.charCodeAt(0));
 	} else {
 		ClubCardMessageAdd(ClubCardMessageType.SYSTEM, "NoValidDeckFound");
-		Deck = ClubCardBuilderDefaultDeck.slice();
 	}
 
 	ElementRemove("MoonDecksDropdown");
 
-	// Loads the deck and shuffles it
-	let Index = ClubCardGetPlayerIndex();
-	if (Index >= 0) {
-		ClubCardPlayer[Index].Deck = ClubCardShuffle(ClubCardLoadDeck(Deck));
-		ClubCardPlayer[Index].FullDeck = ClubCardLoadDeck(Deck);
-		for (const Card of ClubCardPlayer[Index].FullDeck) if (Card.OnGameStart) Card.OnGameStart(ClubCardPlayer[Index]);
+	ClubCardBuilderDefaultDecksList[PickedDeckKey] = deck;
+	ClubCardDefaultSelection = PickedDeckKey;
+	ClubCardUsePrecon = true;
+	try {
+		next([deckIndex]);
+	} finally {
+		delete ClubCardBuilderDefaultDecksList[PickedDeckKey];
 	}
-
-	// Starts the game with the loaded deck
-	if (!ClubCardIsOnline()) {
-		const textGetKey = "Start" + ((ClubCardTurnIndex == 0) ? "Player" : "Opponent");
-		ClubCardMessageAdd(ClubCardMessageType.SYSTEM, textGetKey);
-		ClubCardPlayer[0].Hand.push(ClubCardGetCopyCardByName("Tips"));
-		ClubCardPlayer[1].Hand.push(ClubCardGetCopyCardByName("Tips"));
-		ClubCardPlayerDrawCard(ClubCardPlayer[0], (ClubCardTurnIndex == 0) ? 5 : 6);
-		ClubCardPlayerDrawCard(ClubCardPlayer[1], (ClubCardTurnIndex == 1) ? 5 : 6);
-	} else {
-		ClubCardPlayer[Index].Hand.push(ClubCardGetCopyCardByName("Tips"));
-		ClubCardPlayerDrawCard(ClubCardPlayer[Index], (ClubCardTurnIndex == Index) ? 5 : 6);
-	}
-	// Syncs online data
-	// Only send our own data when we select a deck, otherwise we could overwrite the other
-	// player's deck selection if they both select at the same time.
-	GameClubCardSyncOnlineData("Action", true);
-
-	// If a card can be won against the NPC
-	ClubCardReward = null;
-	if (!ClubCardIsOnline() && (ClubCardPlayer[1].Character.IsNpc()))
-		for (let Card of ClubCardList)
-			if ((Card.Reward === "NPC-" + ClubCardPlayer[1].Character.Name) || (Card.Reward === ClubCardPlayer[1].Character.AccountName)) {
-				let Char = String.fromCharCode(Card.ID);
-				if ((Player.Game == null) || (Player.Game.ClubCard == null) || (Player.Game.ClubCard.Reward == null) || (Player.Game.ClubCard.Reward.indexOf(Char) < 0)) {
-					ClubCardReward = Card;
-					break;
-				}
-			}
-
-	// If a card can be won against the online player
-	if (ClubCardIsOnline() && ClubCardIsPlaying())
-		for (let Card of ClubCardList)
-			if (Card.Reward && ((Card.RewardMemberNumber === ClubCardOnlinePlayerMemberNumber1) || (Card.RewardMemberNumber === ClubCardOnlinePlayerMemberNumber2))) {
-				let Char = String.fromCharCode(Card.ID);
-				if ((Player.Game == null) || (Player.Game.ClubCard == null) || (Player.Game.ClubCard.Reward == null) || (Player.Game.ClubCard.Reward.indexOf(Char) < 0)) {
-					ClubCardReward = Card;
-					break;
-				}
-			}
-
-	// Show the winnable card or start the game right away
-	if (ClubCardReward != null) {
-		if (ClubCardReward.Type == null) ClubCardReward.Type = "Member";
-		ClubCardFocus = { ...ClubCardReward, Location: 'Reward' , AnimationState: 'idle'};
-		if (ClubCardPlayer[1].Control === "AI") ClubCardPlayer[1].Hand.push({ ...ClubCardReward });
-		ClubCardCreatePopup("TEXT", { Text: TextGet("CanWinNewCard") + " " + ClubCardReward.Title, Button1: TextGet("Play"), Function1: "ClubCardAIStart()" });
-		ClubCardOptionSelection = true;
-	} else ClubCardAIStart();
 }
 
 /**
@@ -240,9 +258,13 @@ function SwitchDeckStorageMode(decksMode = null) {
 		: Common.MoonDefaultOffIcon;
 
 	selectedDeckIndex = 0;
-	const newDecks = Common.GetDeckNamesList();
-	DropDownRef.UpdateOptions(newDecks);
-	DropDownRef.SetValue(newDecks[0]);
+	if (DropDownRef) {
+		const newDecks = Common.GetDeckNamesList();
+		DropDownRef.UpdateOptions(newDecks);
+		DropDownRef.SetValue(newDecks[0]);
+	} else {
+		DeckSelectorUpdate();
+	}
 }
 
 /**

@@ -1,6 +1,8 @@
 const requiredLevelColor = "#FF5733";
 const fameTextColor = "#3357FF";
 const moneyTextColor = "#006400";
+/** Card background colors by required level. Level 0 doesn't exist. */
+const levelColors = ["#808080", "#FFFFFF", "#C6C6C6", "#D0FFD0", "#D0D0FF", "#FFD0D0"];
 
 /** 
  * function to draw a card
@@ -17,7 +19,7 @@ export function createCard(card) {
 
     const cardButton = document.createElement('button');
     cardButton.classList.add('card-button');
-    cardButton.style.backgroundColor = ClubCardColor[Level];
+    cardButton.style.backgroundColor = levelColors[Level];
 
     if (card.Reward) cardButton.style.border = "3px solid gold";
     else cardButton.style.border = "3px solid black";

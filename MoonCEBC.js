@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name Moon Cards Editor BC
 // @namespace https://www.bondageprojects.com/
-// @version 1.2.30
+// @version 1.2.31
 // @description Addon for viewing and customizing card decks without Npc room.
 // @author Lunar Kitsunify
 // @match http://localhost:*/*
@@ -25,7 +25,7 @@ import { createModal, createSettingsMenu } from './RenderObjs/SettingsMenu.js';
 import { TrackingModuleInitialization, StartTrackingModule} from './Services/TrackingCardsStatModule.js'
 import { InitChatCommands } from "./Services/ChatCommand.js";
 import { InitSettings , DecksMode} from "./Services/Settings.js";
-import { DeckSelectorRun, DeckSelectorClick, MoonClubCardLoadDeck} from "./Services/StartGameDeckSelector.js"
+import { DeckSelectorRun, DeckSelectorClick, DeckSelectorCreate, DeckSelectorUpdate, MoonClubCardLoadDeck } from "./Services/StartGameDeckSelector.js"
 import { CreateButton, DrawAddonButtonWithImage } from "./Services/UIObject.js"
 import { bcModSdk } from './src/BCModSdk.js';
 import * as Common from "./Services/Common.js";
@@ -38,7 +38,7 @@ document.head.appendChild(cssLink);
 (function () {
   "use strict";
   //#region Variables
-  const AddonVersion = "1.2.30";
+  const AddonVersion = "1.2.31";
   const AddonType = "Stable";
   
   /**
@@ -272,24 +272,34 @@ document.head.appendChild(cssLink);
   //#endregion
 
   //#region ---------------Replacing the standard deck loader at game startup--------------- //
-  modApi.hookFunction("ClubCardClick", 0, (args, next) => {
-    if (ClubCardPopup?.Mode == "DECK") {
-      DeckSelectorClick(OpenExitAddonWindow);
-      return;
-    }
-    return next(args);
-  });
+  // Since R136 the game builds its popups from DOM elements, before that it draws them on the canvas
+  if (typeof ClubCardCreatePopupElement === "function") {
+    modApi.hookFunction("ClubCardCreatePopupElement", 0, (args, next) => {
+      next(args);
+      if (ClubCardPopup?.Mode == "DECK") DeckSelectorCreate(OpenExitAddonWindow);
+    });
+  } else {
+    modApi.hookFunction("ClubCardClick", 0, (args, next) => {
+      if (ClubCardPopup?.Mode == "DECK") {
+        DeckSelectorClick(OpenExitAddonWindow);
+        return;
+      }
+      return next(args);
+    });
 
-  modApi.hookFunction("ClubCardRenderPopup", 0, (args, next) => {
-    if (ClubCardPopup?.Mode && ClubCardPopup?.Mode == "DECK") {
-      DeckSelectorRun();
-      return;
-    }
-    return next(args);
-  });
+    modApi.hookFunction("ClubCardRenderPopup", 0, (args, next) => {
+      if (ClubCardPopup?.Mode && ClubCardPopup?.Mode == "DECK") {
+        DeckSelectorRun();
+        return;
+      }
+      return next(args);
+    });
+  }
 
   modApi.hookFunction("ClubCardLoadDeckNumber", 0, (args, next) => {
-      MoonClubCardLoadDeck();
+      if (ClubCardPopup?.Mode != "DECK") return next(args);
+
+      MoonClubCardLoadDeck(args[0], next);
     
       if (Common.IsStatsUploadEnabled() && Common.IsOpponentMoonCE()) {
           try {
@@ -1265,6 +1275,7 @@ document.head.appendChild(cssLink);
       MoonCECurrentCardsListPage = 0;
 
       CardCells = [];
+      DeckSelectorUpdate();
     } else {
       LoadClubCardList();
       AddonInfoMessage(null, true);
